@@ -7,6 +7,48 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 
+// LocalStorage job tracking types
+type StoredJob = {
+  jobId: string;
+  timestamp: number;
+  type: 'post' | 'manual' | 'custom';
+  inputPreview: string;
+  status: 'processing' | 'completed' | 'failed';
+};
+
+const JOBS_STORAGE_KEY = 'linkedin_profiling_jobs';
+
+// Helper functions for job history
+const saveJob = (job: StoredJob) => {
+  if (typeof window === 'undefined') return;
+  const jobs = getJobs();
+  // Add new job to beginning, limit to 50 most recent jobs
+  jobs.unshift(job);
+  if (jobs.length > 50) jobs.pop();
+  localStorage.setItem(JOBS_STORAGE_KEY, JSON.stringify(jobs));
+};
+
+const getJobs = (): StoredJob[] => {
+  if (typeof window === 'undefined') return [];
+  const stored = localStorage.getItem(JOBS_STORAGE_KEY);
+  return stored ? JSON.parse(stored) : [];
+};
+
+const clearJobs = () => {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(JOBS_STORAGE_KEY);
+};
+
+const updateJobStatus = (jobId: string, status: 'processing' | 'completed' | 'failed') => {
+  if (typeof window === 'undefined') return;
+  const jobs = getJobs();
+  const job = jobs.find(j => j.jobId === jobId);
+  if (job) {
+    job.status = status;
+    localStorage.setItem(JOBS_STORAGE_KEY, JSON.stringify(jobs));
+  }
+};
+
 // Type definitions
 type Lead = {
   urn: string;
@@ -14,6 +56,9 @@ type Lead = {
   company_name: string;
   company_website: string;
   email: string;
+  phone: string;  // Phone number from profile data
+  country: string;  // Country from addressCountryOnly
+  current_job_location: string;  // Job location from jobLocation
   title: string;
   profile_url: string;
   icp_fit_strength: string;
@@ -22,6 +67,8 @@ type Lead = {
   validation_reason: string;
   profile_summary: string;
   company_summary: string;
+  followers: number;  // Followers count
+  connections: number;  // Connections count
 };
 
 type SkippedProfile = {
@@ -55,12 +102,21 @@ export default function Home() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [skippedProfiles, setSkippedProfiles] = useState<SkippedProfile[]>([]);
   const [error, setError] = useState('');
+  
+  // Job history sidebar state
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [jobHistory, setJobHistory] = useState<StoredJob[]>([]);
+
+  // Manual job ID input state
+  const [manualJobId, setManualJobId] = useState('');
 
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Set mounted to true after first render (client-side only)
   useEffect(() => {
     setMounted(true);
+    // Load job history from localStorage
+    setJobHistory(getJobs());
   }, []);
 
   // Cleanup polling on unmount
@@ -72,8 +128,8 @@ export default function Home() {
     };
   }, []);
 
-  // Poll job status
-  const pollJobStatus = async (jid: string) => {
+  // Poll job status (returns the status for use in loadJobById)
+  const pollJobStatus = async (jid: string): Promise<JobStatus | null> => {
     try {
       const apiKey = sessionStorage.getItem('apiKey');
       const response = await fetch(`/api/job-status/${jid}`, {
@@ -103,6 +159,8 @@ export default function Home() {
         setLeads(data.results);
         setSkippedProfiles(data.skipped_profiles || []);
         setIsProcessing(false);
+        updateJobStatus(jid, 'completed');
+        setJobHistory(getJobs()); // Refresh job history
         if (pollingIntervalRef.current) {
           clearInterval(pollingIntervalRef.current);
           pollingIntervalRef.current = null;
@@ -110,14 +168,107 @@ export default function Home() {
       } else if (data.status === 'failed') {
         setError(data.error || 'Job failed');
         setIsProcessing(false);
+        updateJobStatus(jid, 'failed');
+        setJobHistory(getJobs()); // Refresh job history
         if (pollingIntervalRef.current) {
           clearInterval(pollingIntervalRef.current);
           pollingIntervalRef.current = null;
         }
       }
+      
+      return data; // Return data for use in loadJobById
     } catch (err) {
       console.error('Polling error:', err);
       // Don't stop polling on transient errors, just log them
+      return null;
+    }
+  };
+
+  // Load job by manual ID input
+  const loadJobById = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualJobId.trim()) return;
+
+    // Check if user is authenticated
+    const apiKey = sessionStorage.getItem('apiKey');
+    if (!apiKey) {
+      setError('Authentication required. Please log in again.');
+      window.location.href = '/login';
+      return;
+    }
+
+    setError('');
+    setIsProcessing(true);
+    setLeads([]);
+    setSkippedProfiles([]);
+    setJobStatus(null);
+    setJobId(manualJobId.trim());
+
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+      pollingIntervalRef.current = null;
+    }
+
+    try {
+      // Poll once to get current status (includes auth header)
+      const data = await pollJobStatus(manualJobId.trim());
+
+      if (!data) {
+        throw new Error('Failed to fetch job status. Please try logging in again.');
+      }
+
+      // If job is still processing, start polling
+      if (data.status === 'processing') {
+        pollingIntervalRef.current = setInterval(() => {
+          pollJobStatus(manualJobId.trim());
+        }, 20000);
+      } else {
+        setIsProcessing(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load job');
+      setIsProcessing(false);
+    }
+  };
+
+  // Resume job from history
+  const resumeJob = async (job: StoredJob) => {
+    setError('');
+    setIsProcessing(true);
+    setLeads([]);
+    setSkippedProfiles([]);
+    setJobStatus(null);
+    setJobId(job.jobId);
+    setPostUrl(job.inputPreview);
+
+    // Clear any existing polling
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+      pollingIntervalRef.current = null;
+    }
+
+    try {
+      // Fetch current job status
+      const data = await pollJobStatus(job.jobId);
+
+      if (!data) {
+        throw new Error('Failed to fetch job status');
+      }
+
+      // If still processing, start polling
+      if (data.status === 'processing') {
+        pollingIntervalRef.current = setInterval(() => {
+          pollJobStatus(job.jobId);
+        }, 20000);
+      } else {
+        setIsProcessing(false);
+      }
+
+      // Close sidebar after resuming
+      setSidebarOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to resume job');
+      setIsProcessing(false);
     }
   };
 
@@ -159,6 +310,17 @@ export default function Home() {
       if (data.job_id) {
         setJobId(data.job_id);
 
+        // Save job to localStorage
+        const inputPreview = postUrl.length > 50 ? postUrl.substring(0, 50) + '...' : postUrl;
+        saveJob({
+          jobId: data.job_id,
+          timestamp: Date.now(),
+          type: 'post',
+          inputPreview: inputPreview,
+          status: 'processing'
+        });
+        setJobHistory(getJobs()); // Refresh job history
+
         // Start polling every 20 seconds
         pollingIntervalRef.current = setInterval(() => {
           pollJobStatus(data.job_id);
@@ -181,8 +343,135 @@ export default function Home() {
   }
 
   return (
-    <div style={{ padding: '40px', maxWidth: '1400px', margin: '0 auto', fontFamily: 'system-ui, sans-serif' }}>
-      {/* Navigation */}
+    <>
+      {/* Sidebar Toggle Button */}
+      <button
+        onClick={() => setSidebarOpen(!sidebarOpen)}
+        style={{
+          position: 'fixed',
+          left: sidebarOpen ? '320px' : '0',
+          top: '20px',
+          zIndex: 1001,
+          padding: '10px 15px',
+          backgroundColor: '#0066cc',
+          color: 'white',
+          border: 'none',
+          borderRadius: sidebarOpen ? '0 6px 6px 0' : '0 6px 6px 0',
+          cursor: 'pointer',
+          fontSize: '18px',
+          transition: 'left 0.3s ease',
+          fontWeight: 'bold',
+          boxShadow: '2px 2px 8px rgba(0,0,0,0.2)'
+        }}
+        title={sidebarOpen ? 'Close job history' : 'Open job history'}
+      >
+        {sidebarOpen ? '←' : '📋'}
+      </button>
+
+      {/* Job History Sidebar */}
+      <div
+        style={{
+          position: 'fixed',
+          left: sidebarOpen ? '0' : '-320px',
+          top: '0',
+          width: '320px',
+          height: '100vh',
+          backgroundColor: '#f5f5f5',
+          borderRight: '1px solid #ddd',
+          boxShadow: '2px 0 10px rgba(0,0,0,0.1)',
+          transition: 'left 0.3s ease',
+          zIndex: 1000,
+          overflowY: 'auto',
+          padding: '20px'
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Job History</h3>
+          {jobHistory.length > 0 && (
+            <button
+              onClick={() => {
+                clearJobs();
+                setJobHistory([]);
+              }}
+              style={{
+                padding: '4px 8px',
+                fontSize: '12px',
+                backgroundColor: '#dc3545',
+                color: 'white',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer'
+              }}
+              title="Clear all job history"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        {jobHistory.length === 0 ? (
+          <div style={{ color: '#666', fontSize: '14px', textAlign: 'center', marginTop: '40px' }}>
+            No jobs yet. Start processing to see history here.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {jobHistory
+              .filter(job => job.type === 'post') // Only show post type jobs on this page
+              .map((job) => (
+                <div
+                  key={job.jobId}
+                  onClick={() => resumeJob(job)}
+                  style={{
+                    padding: '12px',
+                    backgroundColor: 'white',
+                    border: '1px solid #ddd',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = '#0066cc';
+                    e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,102,204,0.2)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = '#ddd';
+                    e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.05)';
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
+                    <div style={{ fontSize: '11px', color: '#666' }}>
+                      {new Date(job.timestamp).toLocaleString()}
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        padding: '2px 6px',
+                        borderRadius: '10px',
+                        backgroundColor: job.status === 'completed' ? '#d4edda' :
+                                       job.status === 'processing' ? '#fff3cd' : '#f8d7da',
+                        color: job.status === 'completed' ? '#155724' :
+                               job.status === 'processing' ? '#856404' : '#721c24',
+                        fontWeight: '500'
+                      }}
+                    >
+                      {job.status}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#333', wordBreak: 'break-all' }}>
+                    {job.inputPreview}
+                  </div>
+                  <div style={{ fontSize: '10px', color: '#999', marginTop: '6px' }}>
+                    Job ID: {job.jobId.substring(0, 8)}...
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
+
+      <div style={{ padding: '40px', maxWidth: '1400px', margin: '0 auto', fontFamily: 'system-ui, sans-serif' }}>
+        {/* Navigation */}
       <div style={{ marginBottom: '20px', display: 'flex', gap: '10px' }}>
         <div style={{
           padding: '8px 16px',
@@ -230,9 +519,62 @@ export default function Home() {
       <h1 style={{ fontSize: '32px', fontWeight: 'bold', marginBottom: '10px' }}>
         LinkedIn Lead Profiling
       </h1>
-      <p style={{ color: '#666', marginBottom: '30px', fontSize: '16px' }}>
+      <p style={{ color: '#666', marginBottom: '20px', fontSize: '16px' }}>
         Process LinkedIn post reactors automatically
       </p>
+
+      {/* Load Results by Job ID */}
+      <div style={{
+        marginBottom: '30px',
+        padding: '16px',
+        backgroundColor: '#f8f9fa',
+        border: '1px solid #dee2e6',
+        borderRadius: '8px'
+      }}>
+        <details>
+          <summary style={{ cursor: 'pointer', fontWeight: '600', fontSize: '14px', marginBottom: '12px', color: '#495057' }}>
+            🔍 Load Results by Job ID
+          </summary>
+          <form onSubmit={loadJobById} style={{ marginTop: '12px' }}>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <input
+                type="text"
+                value={manualJobId}
+                onChange={(e) => setManualJobId(e.target.value)}
+                placeholder="Enter Job ID (e.g., 91abfc33-10a4-4629-84ba-d27eb2f4cf55)"
+                style={{
+                  flex: 1,
+                  padding: '10px 14px',
+                  fontSize: '14px',
+                  border: '1px solid #ced4da',
+                  borderRadius: '6px',
+                  fontFamily: 'monospace'
+                }}
+                disabled={isProcessing}
+              />
+              <button
+                type="submit"
+                disabled={isProcessing || !manualJobId.trim()}
+                style={{
+                  padding: '10px 24px',
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  backgroundColor: isProcessing || !manualJobId.trim() ? '#ccc' : '#28a745',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: isProcessing || !manualJobId.trim() ? 'not-allowed' : 'pointer'
+                }}
+              >
+                Load Results
+              </button>
+            </div>
+            <div style={{ marginTop: '8px', fontSize: '12px', color: '#6c757d' }}>
+              💡 Paste a job ID from any previous analysis to view its results
+            </div>
+          </form>
+        </details>
+      </div>
 
       {/* Input Form */}
       <form onSubmit={handleSubmit} style={{ marginBottom: '40px' }}>
@@ -387,12 +729,17 @@ export default function Home() {
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '150px' }}>Name</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '150px' }}>Company</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '180px' }}>Email</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '130px' }}>Phone</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '120px' }}>Country</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '200px' }}>Job Location</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '120px' }}>Title</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '100px' }}>ICP Fit</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '500px' }}>ICP Reason</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '120px' }}>Validation</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '300px' }}>Validation Reason</th>
                   <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '120px' }}>Profile URL</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '100px' }}>Followers</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', width: '100px' }}>Connections</th>
                 </tr>
               </thead>
               <tbody>
@@ -408,7 +755,10 @@ export default function Home() {
                         </a>
                       )}
                     </td>
-                    <td style={{ padding: '12px', width: '180px', fontSize: '13px' }}>{lead.email || 'Not Available'}</td>
+                    <td style={{ padding: '12px', width: '180px', fontSize: '13px' }}>{lead.email || 'N/A'}</td>
+                    <td style={{ padding: '12px', width: '130px', fontSize: '13px' }}>{lead.phone || 'N/A'}</td>
+                    <td style={{ padding: '12px', width: '120px', fontSize: '13px' }}>{lead.country || 'N/A'}</td>
+                    <td style={{ padding: '12px', width: '200px', fontSize: '13px' }}>{lead.current_job_location || 'N/A'}</td>
                     <td style={{ padding: '12px', width: '120px', fontSize: '13px' }}>{lead.title}</td>
                     <td style={{ padding: '12px', width: '100px' }}>
                       <span style={{
@@ -455,6 +805,12 @@ export default function Home() {
                       >
                         {lead.profile_url}
                       </a>
+                    </td>
+                    <td style={{ padding: '12px', width: '100px', fontSize: '13px', textAlign: 'right' }}>
+                      {lead.followers?.toLocaleString() || '0'}
+                    </td>
+                    <td style={{ padding: '12px', width: '100px', fontSize: '13px', textAlign: 'right' }}>
+                      {lead.connections?.toLocaleString() || '0'}
                     </td>
                   </tr>
                 ))}
@@ -513,6 +869,7 @@ export default function Home() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

@@ -100,6 +100,8 @@ class PostRequest(BaseModel):
 class ManualProfilesRequest(BaseModel):
     """Validates incoming manual profile URLs"""
     profile_urls: list[str]
+    bypass_limit: Optional[bool] = False  # Temporary bypass for 100-profile limit
+    bypass_password: Optional[str] = None  # Password required to bypass limit
 
 class LoginRequest(BaseModel):
     """Validates incoming login credentials"""
@@ -122,6 +124,8 @@ class ManualProfilesRequestCustom(BaseModel):
     """Validates incoming manual profile URLs with custom evaluation criteria"""
     profile_urls: list[str]
     custom_criteria: CustomCriteria
+    bypass_limit: Optional[bool] = False  # Temporary bypass for 100-profile limit
+    bypass_password: Optional[str] = None  # Password required to bypass limit
 
 @app.get("/")
 def root():
@@ -236,6 +240,24 @@ async def process_manual_profiles(request: ManualProfilesRequest, authenticated:
                 status_code=400,
                 detail="No valid LinkedIn profile URLs found. All URLs must contain 'linkedin.com/in/' (company pages are not supported)"
             )
+
+        # Check 100-profile limit (with bypass option)
+        if len(profile_urls) > 100:
+            if not request.bypass_limit:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Maximum 100 profiles allowed per batch. You provided {len(profile_urls)} profiles. Enable bypass if needed."
+                )
+
+            # Bypass is enabled - validate password
+            portal_password = os.getenv("PORTAL_PASSWORD")
+            if not request.bypass_password or request.bypass_password != portal_password:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Invalid bypass password. Must match PORTAL_PASSWORD."
+                )
+
+            print(f"⚠️  100-profile limit bypassed! Processing {len(profile_urls)} profiles (password authenticated)")
 
         # Generate unique job ID
         job_id = str(uuid.uuid4())
@@ -395,6 +417,26 @@ async def process_manual_profiles_custom(request: ManualProfilesRequestCustom, a
                 status_code=400,
                 detail="No valid LinkedIn profile URLs found. All URLs must contain 'linkedin.com/in/' (company pages are not supported)"
             )
+
+        # Check 100-profile limit (with bypass option)
+        if len(profile_urls) > 100:
+            if not request.bypass_limit:
+                print(f"DEBUG: ERROR - Exceeded 100-profile limit ({len(profile_urls)} profiles)")
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Maximum 100 profiles allowed per batch. You provided {len(profile_urls)} profiles. Enable bypass if needed."
+                )
+
+            # Bypass is enabled - validate password
+            portal_password = os.getenv("PORTAL_PASSWORD")
+            if not request.bypass_password or request.bypass_password != portal_password:
+                print("DEBUG: ERROR - Invalid bypass password")
+                raise HTTPException(
+                    status_code=403,
+                    detail="Invalid bypass password. Must match PORTAL_PASSWORD."
+                )
+
+            print(f"DEBUG: ⚠️  100-profile limit bypassed! Processing {len(profile_urls)} profiles (password authenticated)")
 
         # Generate unique job ID
         job_id = str(uuid.uuid4())

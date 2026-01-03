@@ -83,11 +83,13 @@ Note: Limited to 100 reactors per post to avoid API overload and LinkedIn rate l
   - Raw JSON still passed to LLMs for better context - no pre-processing needed
 
 - **Airtable field mapping** (CRITICAL - case-sensitive):
-  - Code uses lowercase keys: urn, name, company_name, company_website, email, title, profile_url, reason, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary
-  - Maps to Airtable columns: URN, Name, company_name, company_website, Email Address, Title, Profile URL, Reason, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary
+  - Code uses lowercase keys: urn, name, company_name, company_website, email, phone, country, current_job_location, title, profile_url, reason, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary
+  - Maps to Airtable columns: URN, Name, company_name, company_website, Email Address, country, current_job_location, Title, Profile URL, Reason, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary
   - Mapping done in `create_or_update_airtable_record()` function
   - **Field names must match EXACTLY in Airtable (capitalization matters)**
   - **company_website** extracted from: company_data.get('website') or company_data.get('websiteUrl') or company_data.get('basic_info', {}).get('website')
+  - **country** extracted from: profile_data.get('addressCountryOnly') or 'N/A'
+  - **current_job_location** extracted from: profile_data.get('jobLocation') or 'N/A'
 
 - **OpenAI response parsing**:
   - Uses `/v1/responses` endpoint (not `/v1/chat/completions`)

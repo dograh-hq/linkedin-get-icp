@@ -37,9 +37,11 @@ middleware.ts - Route protection (checks auth_token cookie)
 5. Redirect to dashboard → All subsequent requests include cookie
 
 **Component Structure (in page.tsx):**
-1. Input form - LinkedIn post URL submission
-2. Progress tracker - Real-time processing status
-3. Results table - Display processed leads with ICP fit
+1. Job history sidebar - Collapsible sidebar showing recent jobs (left side, toggle with 📋 button)
+2. Manual job ID input - Collapsible form to load results from any job ID
+3. Input form - LinkedIn post URL submission
+4. Progress tracker - Real-time processing status
+5. Results table - Display processed leads with ICP fit
 
 **API Communication:**
 - Frontend calls `/api/process-post` (relative)
@@ -69,7 +71,12 @@ middleware.ts - Route protection (checks auth_token cookie)
 type Lead = {
   urn: string;
   name: string;
+  company_name: string;
+  company_website: string;
   email: string;
+  phone: string;
+  country: string;
+  current_job_location: string;
   title: string;
   profile_url: string;
   icp_fit_strength: string;
@@ -78,7 +85,8 @@ type Lead = {
   validation_reason: string;
   profile_summary: string;
   company_summary: string;
-  status: string;
+  followers: number;
+  connections: number;
 };
 
 type SkippedProfile = {
@@ -102,7 +110,27 @@ type JobStatus = {
 };
 ```
 
-**Skipped Profiles Display (NEW):**
+**Job History Sidebar (NEW: 2025-01-21):**
+- Collapsible sidebar on left side (toggle with 📋 button at top-left)
+- Stores last 50 jobs in browser localStorage (persists across sessions)
+- Shows job metadata: timestamp, status (processing/completed/failed), input preview, job ID
+- Filter by page type: Post Reactors shows only 'post' jobs, Manual Input shows only 'manual' jobs, Custom Evaluation shows only 'custom' jobs
+- Click any job to resume tracking and view results
+- "Clear" button removes all job history from localStorage
+- Sidebar slides in/out with smooth animation (320px width)
+- Jobs automatically update status when completed/failed
+
+**Manual Job ID Input (NEW: 2025-01-21):**
+- Collapsible section below page title (click "🔍 Load Results by Job ID" to expand)
+- Allows loading results from any job ID (including jobs from closed tabs or previous sessions)
+- Input field accepts full job ID (e.g., 91abfc33-10a4-4629-84ba-d27eb2f4cf55)
+- "Load Results" button fetches job status from backend via `/api/job-status/{job_id}`
+- Works with jobs from any workflow type (post reactors, manual input, custom evaluation)
+- Displays results in same table format as regular jobs
+- Continues polling if job is still processing
+- Requires authentication (X-API-Key header with portal password)
+
+**Skipped Profiles Display:**
 - Separate table below successful leads showing profiles that timed out or failed
 - Only displayed when `skippedProfiles.length > 0`
 - Orange/yellow color scheme (#d97706, #fff3cd, #ffc107)

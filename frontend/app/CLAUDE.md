@@ -21,6 +21,24 @@ Next.js App Router pages. Contains root layout and main dashboard page for Linke
 
 **page.tsx (Main Dashboard):**
 ```
+┌─ Job History Sidebar ─────┐  (Collapsible, left side, 320px width)
+│ [Clear button]            │
+│ ┌─ Job 1 ─────────────┐  │
+│ │ 2025-01-21 10:30 AM  │  │
+│ │ Post URL: https://... │  │
+│ │ Status: completed    │  │
+│ │ Job ID: 91abfc33... │  │
+│ └──────────────────────┘  │
+│ ┌─ Job 2 ─────────────┐  │
+│ │ ...                   │  │
+│ └──────────────────────┘  │
+└───────────────────────────┘
+
+┌─ Manual Job ID Input ─────┐  (Collapsible, click to expand)
+│ [Job ID input field]      │
+│ [Load Results button]     │
+└───────────────────────────┘
+
 ┌─ Input Form ──────────────┐
 │ [LinkedIn URL input]      │
 │ [Process Post button]     │
@@ -72,7 +90,9 @@ Next.js App Router pages. Contains root layout and main dashboard page for Linke
 - No need to wait for all 100 profiles to finish
 - First result appears within ~1 minute
 
-**Table Structure (Updated 2025-01-14):**
+**Table Structure (Updated 2025-01-21):**
+Columns: Name (150px) | Company (150px) | Email (180px) | Phone (130px) | Country (120px) | Job Location (200px) | Title (120px) | ICP Fit (100px) | ICP Reason (500px) | Validation (120px) | Validation Reason (300px) | Profile URL (120px) | **Followers (100px)** | **Connections (100px)**
+
 - **Company column** - Shows company_name + company_website as stacked display (150px)
   - First line: Company name
   - Second line: Clickable website URL (blue, 12px font, word-break)
@@ -80,10 +100,37 @@ Next.js App Router pages. Contains root layout and main dashboard page for Linke
 - **Email column** - Displays profile email address (180px)
   - Shows email from profile data (profile_data.get('email', ''))
   - Fallback: "Not Available" when email field is empty
-  - Positioned after Company, before Title for logical grouping
-- **Profile URL moved to last** - Displays full clickable URL for bulk copying (120px)
+- **Phone column** - Displays phone number from profile (130px)
+  - Shows phone from profile data (profile_data.get('mobileNumber', ''))
+  - Fallback: "N/A" when phone field is empty
+- **Country column** - Displays country from profile (120px)
+  - Shows country from profile data (profile_data.get('addressCountryOnly', ''))
+  - Fallback: "N/A" when country field is unavailable
+  - Example: "United States", "India"
+- **Job Location column** - Displays current job location from profile (200px)
+  - Shows location from profile data (profile_data.get('jobLocation', ''))
+  - Fallback: "N/A" when location field is unavailable
+  - Example: "Bengaluru, Karnataka, India", "San Francisco Bay Area"
+- **Profile URL column** - Displays full clickable URL for bulk copying (120px)
+- **Followers column** - Displays follower count (100px) **[NEW: 2025-01-21]**
+  - Shows followers from profile data (profile_data.get('followers', 0))
+  - Right-aligned with comma separators (e.g., "11,147")
+  - Fallback: "0" when followers field is unavailable
+- **Connections column** - Displays connection count (100px) **[NEW: 2025-01-21]**
+  - Shows connections from profile data (profile_data.get('connections', 0))
+  - Right-aligned with comma separators (e.g., "7,453")
+  - Fallback: "0" when connections field is unavailable
 - **Column widths optimized** - ICP Reason 2.5x wider (500px), Title 0.4x narrower (120px), Validation Reason 1.5x wider (300px)
 - Company name sourced from profile.companyName or company.name (fallback: 'Unknown')
+
+**Job History & Recovery Features (NEW: 2025-01-21):**
+- **Sidebar**: 📋 button at top-left toggles job history sidebar (320px, slides in from left)
+- **localStorage**: Stores last 50 jobs across sessions (survives page refresh, browser restart)
+- **Resume jobs**: Click any job card to reload results and continue tracking if still processing
+- **Manual job ID**: Collapsible "Load Results by Job ID" section below page title
+- **Cross-page compatibility**: Can load results from any workflow type (post/manual/custom)
+- **Auto-updates**: Job status automatically updates in sidebar when jobs complete/fail
+- **Clear history**: Red "Clear" button in sidebar removes all stored jobs
 
 **Color Coding:**
 - ICP High: Green (#d4edda/#155724)
@@ -102,9 +149,12 @@ Next.js App Router pages. Contains root layout and main dashboard page for Linke
 type Lead = {
   urn: string;
   name: string;
-  company_name: string;      // Company name (2nd column)
-  company_website: string;    // NEW: Company website URL (displayed under company name)
-  email: string;
+  company_name: string;           // Company name (2nd column)
+  company_website: string;        // Company website URL (displayed under company name)
+  email: string;                  // Email address
+  phone: string;                  // Phone number
+  country: string;                // Country
+  current_job_location: string;   // Current job location
   title: string;
   profile_url: string;
   icp_fit_strength: string;
@@ -113,6 +163,8 @@ type Lead = {
   validation_reason: string;
   profile_summary: string;
   company_summary: string;
+  followers: number;              // Followers count (NEW: 2025-01-21)
+  connections: number;            // Connections count (NEW: 2025-01-21)
 };
 ```
 

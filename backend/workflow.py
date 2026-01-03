@@ -651,18 +651,29 @@ def process_single_profile_with_timeout(reactor, idx, total_count, job_id=None, 
             # Build lead data
             # Extract company website from various possible fields
             company_website = (
-                company_data.get('website') or 
-                company_data.get('websiteUrl') or 
-                company_data.get('basic_info', {}).get('website') or 
+                company_data.get('website') or
+                company_data.get('websiteUrl') or
+                company_data.get('basic_info', {}).get('website') or
                 ''
             )
-            
+
+            # Extract country and current job location (with N/A fallback)
+            country = profile_data.get('addressCountryOnly') or 'N/A'
+            current_job_location = profile_data.get('jobLocation') or 'N/A'
+
+            # Extract followers and connections (with 0 fallback)
+            followers = profile_data.get('followers') or 0
+            connections = profile_data.get('connections') or 0
+
             lead_data = {
                 "urn": urn,
                 "name": profile_data.get('fullName', name),
                 "company_name": profile_data.get('companyName') or company_data.get('name', 'Unknown'),
                 "company_website": company_website,
                 "email": profile_data.get('email', ''),
+                "phone": profile_data.get('mobileNumber', ''),  # Extract phone number from profile data
+                "country": country,  # Country from addressCountryOnly
+                "current_job_location": current_job_location,  # Job location from jobLocation
                 "title": profile_data.get('headline', ''),
                 "profile_url": profile_url,
                 "icp_fit_strength": icp_evaluation.get('icp_fit_strength', 'Unknown'),
@@ -670,7 +681,9 @@ def process_single_profile_with_timeout(reactor, idx, total_count, job_id=None, 
                 "validation_judgement": validation_result.get('validation_judgement', 'Unsure'),
                 "validation_reason": validation_result.get('validation_reason', 'N/A'),
                 "profile_summary": summaries.get('profile_summary', ''),
-                "company_summary": summaries.get('company_summary', '')
+                "company_summary": summaries.get('company_summary', ''),
+                "followers": followers,  # Followers count from profile
+                "connections": connections  # Connections count from profile
             }
 
             return lead_data, None
@@ -736,6 +749,8 @@ def create_or_update_airtable_record_DISABLED(lead_data: dict) -> str:
             "Name": lead_data.get("name"),
             "company_name": lead_data.get("company_name"),
             "Email Address": lead_data.get("email", ""),
+            "country": lead_data.get("country", "N/A"),
+            "current_job_location": lead_data.get("current_job_location", "N/A"),
             "Title": lead_data.get("title"),
             "Profile URL": lead_data.get("profile_url"),
             "icp_fit_strength": lead_data.get("icp_fit_strength"),
@@ -931,7 +946,12 @@ def process_linkedin_post(post_id: str) -> dict:
         lead_data = {
             "urn": urn,
             "name": profile_data.get('fullName', name),
+            "company_name": profile_data.get('companyName', 'Unknown'),
+            "company_website": '',
             "email": profile_data.get('email', ''),
+            "phone": profile_data.get('mobileNumber', ''),  # Extract phone number from profile data
+            "country": profile_data.get('addressCountryOnly') or 'N/A',  # Country from addressCountryOnly
+            "current_job_location": profile_data.get('jobLocation') or 'N/A',  # Job location from jobLocation
             "title": profile_data.get('headline', ''),
             "profile_url": profile_url,
             "icp_fit_strength": icp_evaluation.get('icp_fit_strength', 'Unknown'),
@@ -939,7 +959,9 @@ def process_linkedin_post(post_id: str) -> dict:
             "validation_judgement": validation_result.get('validation_judgement', 'Unsure'),
             "validation_reason": validation_result.get('validation_reason', 'N/A'),
             "profile_summary": summaries.get('profile_summary', ''),
-            "company_summary": summaries.get('company_summary', '')
+            "company_summary": summaries.get('company_summary', ''),
+            "followers": profile_data.get('followers') or 0,  # Followers count from profile
+            "connections": profile_data.get('connections') or 0  # Connections count from profile
         }
 
         # record_id = create_or_update_airtable_record(lead_data)

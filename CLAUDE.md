@@ -87,18 +87,21 @@ Next.js `rewrites()` in `next.config.js` routes all `/api/*` requests to FastAPI
 - **No helper functions**: Removed all data formatting functions - raw JSON passes directly to AI models for better context
 - **Environment variables**: Backend requires `.env` file with API tokens (never commit)
 - **Tokens provided**: Apify and Groq tokens included in `.env.example`
-- **Airtable schema**: Requires specific fields (case-sensitive): URN, Name, Email Address, Title, Profile URL, Reason (capitalized), icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary (lowercase)
+- **Airtable schema**: Requires specific fields (case-sensitive): URN, Name, Email Address, Title, Profile URL, Reason (capitalized), company_name, company_website, country, current_job_location, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary (lowercase)
 - **ICP evaluation customizable**: Edit `ICP_EVALUATION_PROMPT` in `prompts.py` (not workflow.py) to change matching criteria
 - **Company data fallback**: Primary scraper needs company name/URL, backup scraper works with company ID
 - **Deduplication**: Checks Airtable URN before processing to avoid duplicate API calls
 - **Reactor limit**: Processing limited to first 100 reactors per post to prevent API overload and avoid LinkedIn rate limits (configurable via `MAX_REACTORS_PER_POST`)
 - **Per-profile timeout**: 180-second timeout prevents indefinite hangs, skipped profiles tracked separately
 - **Company website extraction**: Displays company website URLs alongside company names in frontend table (extracted from company.website, company.websiteUrl, or company.basic_info.website)
+- **Geographic data**: Extracts and displays country (from `addressCountryOnly`) and current job location (from `jobLocation`) - shows "N/A" if unavailable
 - **Code optimization**: Reduced verbose debugging comments while maintaining essential step tracking (65-69% reduction in key functions)
 - **Password authentication**: Portal protected with password from `backend/.env: PORTAL_PASSWORD`, backend validates server-side, cookie-based session management (7-day expiration)
 - **Backend API security**: All processing endpoints require `X-API-Key` header matching `PORTAL_PASSWORD` - prevents unauthorized direct API access
 - **Minimalist design**: Only essential features implemented, easy to extend
 - **Custom evaluation mode (NEW)**: Separate `/custom-evaluation` page supports any use case - users define criteria via structured form (5 fields), system evaluates profiles against user's criteria instead of Dograh ICP, reuses same Airtable fields and table structure, zero impact on existing ICP workflows
+- **Job history sidebar (NEW: 2025-01-21)**: All 3 frontend pages now include collapsible sidebar (📋 button, left side) showing last 50 jobs from localStorage - click any job to resume tracking, filter by page type (post/manual/custom), auto-updates status on completion/failure
+- **Manual job ID input (NEW: 2025-01-21)**: All 3 pages include collapsible "Load Results by Job ID" section below page title - paste any job ID to load results from closed tabs or previous sessions, works across all workflow types
 
 **Gotchas:**
 - Frontend must run on 0.0.0.0:3000 (not localhost) for proper access

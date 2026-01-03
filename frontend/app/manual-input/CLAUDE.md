@@ -12,8 +12,21 @@ Manual profile input page - Allows users to directly input LinkedIn profile URLs
 
 **Component Structure:**
 ```
+┌─ Job History Sidebar ─────────┐ (Collapsible, shows 'manual' type jobs only)
+│ [Clear button]                │
+│ ┌─ Job 1 ─────────────┐      │
+│ │ 5 profiles           │      │
+│ │ Status: completed    │      │
+│ └──────────────────────┘      │
+└───────────────────────────────┘
+
 ┌─ Navigation ──────────────────┐
 │ ← From Post Reactors | Manual │
+└───────────────────────────────┘
+
+┌─ Manual Job ID Input ─────────┐ (Collapsible, load any job by ID)
+│ [Job ID input field]          │
+│ [Load Results button]         │
 └───────────────────────────────┘
 
 ┌─ Input Form ──────────────────┐
@@ -60,8 +73,8 @@ Manual profile input page - Allows users to directly input LinkedIn profile URLs
 - **Same API structure** - Uses job queue system like post reactor workflow
 - **Incremental results** - Leads appear as they're processed (~1 min per profile)
 
-**Table Structure (Updated 2025-01-14):**
-Columns: Name (150px) | **Company (150px)** | **Email (180px)** | Title (120px) | ICP Fit (100px) | ICP Reason (500px) | Validation (120px) | Validation Reason (300px) | **Profile URL (120px)**
+**Table Structure (Updated 2025-01-21):**
+Columns: Name (150px) | Company (150px) | Email (180px) | Phone (130px) | Country (120px) | Job Location (200px) | Title (120px) | ICP Fit (100px) | ICP Reason (500px) | Validation (120px) | Validation Reason (300px) | Profile URL (120px) | **Followers (100px)** | **Connections (100px)**
 
 **Key Changes:**
 - **Company column** - Shows company_name + company_website in stacked display
@@ -71,8 +84,26 @@ Columns: Name (150px) | **Company (150px)** | **Email (180px)** | Title (120px) 
 - **Email column** - Displays profile email address (180px)
   - Shows email from profile data (profile_data.get('email', ''))
   - Fallback: "Not Available" when email field is empty
-  - Positioned after Company, before Title for logical grouping
-- **Profile URL moved to last** - Displays full clickable URL for bulk copying
+- **Phone column** - Displays phone number from profile (130px)
+  - Shows phone from profile data (profile_data.get('mobileNumber', ''))
+  - Fallback: "N/A" when phone field is empty
+- **Country column** - Displays country from profile (120px) **[NEW: 2025-01-21]**
+  - Shows country from profile data (profile_data.get('addressCountryOnly', ''))
+  - Fallback: "N/A" when country field is unavailable
+  - Example: "United States", "India"
+- **Job Location column** - Displays current job location from profile (200px) **[NEW: 2025-01-21]**
+  - Shows location from profile data (profile_data.get('jobLocation', ''))
+  - Fallback: "N/A" when location field is unavailable
+  - Example: "Bengaluru, Karnataka, India", "San Francisco Bay Area"
+- **Profile URL column** - Displays full clickable URL for bulk copying
+- **Followers column** - Displays follower count (100px) **[NEW: 2025-01-21]**
+  - Shows followers from profile data (profile_data.get('followers', 0))
+  - Right-aligned with comma separators (e.g., "11,147")
+  - Fallback: "0" when followers field is unavailable
+- **Connections column** - Displays connection count (100px) **[NEW: 2025-01-21]**
+  - Shows connections from profile data (profile_data.get('connections', 0))
+  - Right-aligned with comma separators (e.g., "7,453")
+  - Fallback: "0" when connections field is unavailable
 - **Column widths optimized** - ICP Reason 2.5x wider (500px), Title 0.4x narrower (120px), Validation Reason 1.5x wider (300px)
 
 **Skipped Profiles:**
@@ -86,9 +117,12 @@ Columns: Name (150px) | **Company (150px)** | **Email (180px)** | Title (120px) 
 type Lead = {
   urn: string;
   name: string;
-  company_name: string;      // Company name
-  company_website: string;    // NEW (2025-01-13): Company website URL
+  company_name: string;           // Company name
+  company_website: string;        // Company website URL
   email: string;
+  phone: string;                  // Phone number
+  country: string;                // Country (NEW: 2025-01-21)
+  current_job_location: string;   // Current job location (NEW: 2025-01-21)
   title: string;
   profile_url: string;
   icp_fit_strength: string;
@@ -97,6 +131,8 @@ type Lead = {
   validation_reason: string;
   profile_summary: string;
   company_summary: string;
+  followers: number;              // Followers count (NEW: 2025-01-21)
+  connections: number;            // Connections count (NEW: 2025-01-21)
 };
 
 type SkippedProfile = {
@@ -107,12 +143,20 @@ type SkippedProfile = {
 };
 ```
 
+**Job History & Recovery Features (NEW: 2025-01-21):**
+- **Sidebar**: Stores and displays only 'manual' type jobs (filters by job.type === 'manual')
+- **Input preview**: Shows profile count (e.g., "5 profiles", "25 profiles")
+- **Resume capability**: Click job card to reload profile URLs and results
+- **Manual job ID**: Load results from any job ID via collapsible input section
+- **Shared localStorage**: Uses same storage key across all pages ('linkedin_profiling_jobs')
+
 **Gotchas:**
 - Disabled submit button if no URLs or >100 URLs entered
 - Progress polling stops on completion/failure
 - Error state displays above progress section
 - Results persist after completion for review
 - Profile URLs now show full URL text instead of "View Profile →" button
+- Job history sidebar filters to show only 'manual' jobs from this page
 </critical_notes>
 
 <workflow>

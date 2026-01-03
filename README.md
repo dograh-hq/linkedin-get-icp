@@ -1,3 +1,7 @@
+#start:
+- frontend: npm run dev
+
+- backend: python main.py
 # LinkedIn Lead Profiling Automation
 
 > ⚠️ **TEMPORARY NOTICE (2025-01-11):** Airtable integration is currently disabled due to performance issues. All profiles are processed and displayed on the frontend, but **NOT saved to Airtable**. This is temporary until Airtable subscription is sorted. See `CHANGES.md` Section 13 for details and revert instructions.
@@ -21,6 +25,21 @@ An automated system that profiles LinkedIn users, enriches their data, and evalu
 - ⚡ Smart rate limiting (max 100 profiles per batch)
 - 🔁 Automatic deduplication (skips existing profiles)
 - 📈 Incremental results display (see leads as they're processed, every 20 seconds)
+
+### UI Features (NEW: 2025-01-21):
+- 📋 **Job History Sidebar**: Collapsible sidebar showing your last 50 jobs
+  - Click the 📋 button (top-left) to open job history
+  - View job status, timestamp, and input preview
+  - Click any job to resume tracking and view results
+  - Persists across browser sessions (stored in localStorage)
+  - Filter by workflow type (post reactors, manual input, custom evaluation)
+  - Clear all history with one click
+- 🔍 **Load Results by Job ID**: Manually load results from any job
+  - Collapsible section below page title on all 3 pages
+  - Paste any job ID to view results from closed tabs or previous sessions
+  - Works across all workflow types (post/manual/custom)
+  - Continues polling if job is still processing
+  - Perfect for recovering lost tabs or sharing job results
 
 ## Architecture
 
@@ -97,6 +116,8 @@ Create a table with these fields (**exact names required** - case-sensitive):
 | company_name | Single line text | - |
 | company_website | URL or Single line text | - |
 | Email Address | Email | - |
+| country | Single line text | - |
+| current_job_location | Single line text | - |
 | Title | Long text | - |
 | Profile URL | URL | - |
 | icp_fit_strength | Single select | Options: High, Medium, Low |
@@ -106,7 +127,7 @@ Create a table with these fields (**exact names required** - case-sensitive):
 | profile_summary | Long text | - |
 | company_summary | Long text | - |
 
-**IMPORTANT:** Field names are case-sensitive. Capital letters must match exactly (URN, Name, Email Address, Title, Profile URL, Reason). The remaining fields are lowercase (company_name, company_website, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary).
+**IMPORTANT:** Field names are case-sensitive. Capital letters must match exactly (URN, Name, Email Address, Title, Profile URL, Reason). The remaining fields are lowercase (company_name, company_website, country, current_job_location, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary).
 
 ### 3. Configure Environment Variables
 
@@ -205,7 +226,7 @@ The application is protected with password authentication to prevent unauthorize
    ```
    App will be available on `http://0.0.0.0:3000` or `http://localhost:3000`
 
-## Airtable Schema
+## Airtable Schema- NOT USING RIGHT NOW
 
 Create a table with these fields (**exact names - case-sensitive**):
 
@@ -216,6 +237,8 @@ Create a table with these fields (**exact names - case-sensitive**):
 | company_name         | Single line text| Company name                         |
 | company_website      | URL or Single line text| Company website URL            |
 | Email Address        | Email           | Email address (if available)         |
+| country              | Single line text| Country from profile (N/A if unavailable)|
+| current_job_location | Single line text| Current job location (N/A if unavailable)|
 | Title                | Long text       | Job title/headline                   |
 | Profile URL          | URL             | LinkedIn profile URL                 |
 | icp_fit_strength     | Single select   | "High", "Medium", "Low"              |
@@ -225,7 +248,7 @@ Create a table with these fields (**exact names - case-sensitive**):
 | profile_summary      | Long text       | AI-generated profile summary         |
 | company_summary      | Long text       | AI-generated company summary         |
 
-**Note:** Field names must match exactly. Capitalized fields: URN, Name, Email Address, Title, Profile URL, Reason. Lowercase fields: company_name, company_website, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary.
+**Note:** Field names must match exactly. Capitalized fields: URN, Name, Email Address, Title, Profile URL, Reason. Lowercase fields: company_name, company_website, country, current_job_location, icp_fit_strength, validation_judgement, validation_reason, profile_summary, company_summary.
 
 ## Usage
 
@@ -291,6 +314,29 @@ Create a table with these fields (**exact names - case-sensitive**):
 - Discover potential partners, investors, or collaborators
 - Any custom use case beyond the default ICP
 
+### Recovering Lost Jobs (NEW)
+
+**Scenario 1: You accidentally closed the browser tab**
+1. Click the 📋 button at the top-left of any page
+2. Your job history sidebar will open showing recent jobs
+3. Click the job you want to resume
+4. Results will load immediately, and polling will continue if still processing
+
+**Scenario 2: You have a job ID from a previous session**
+1. Open any of the 3 workflow pages
+2. Click "🔍 Load Results by Job ID" section to expand
+3. Paste your job ID (e.g., `91abfc33-10a4-4629-84ba-d27eb2f4cf55`)
+4. Click "Load Results"
+5. Results will display in the same table format
+
+**Scenario 3: Sharing results with a teammate**
+1. Copy the job ID from the blue info box (shown during processing)
+2. Share the job ID with your teammate
+3. They can paste it into the "Load Results by Job ID" section
+4. Results will load (requires authentication with same portal password)
+
+**Note:** Job history persists in your browser's localStorage and survives page refreshes and browser restarts. However, job data on the backend is temporary and will be lost if the backend server restarts.
+
 ## Results Table Layout
 
 The frontend dashboard displays processed leads in a structured table with the following columns:
@@ -300,12 +346,17 @@ The frontend dashboard displays processed leads in a structured table with the f
 | **Name** | 150px | Full name of the LinkedIn profile |
 | **Company** | 150px | Company name + website URL (stacked display) |
 | **Email** | 180px | Email address from profile (or "Not Available") |
+| **Phone** | 130px | Phone number from profile (or "N/A") |
+| **Country** | 120px | Country from profile (or "N/A") |
+| **Job Location** | 200px | Current job location from profile (or "N/A") |
 | **Title** | 120px | Job title/headline |
 | **ICP Fit** | 100px | High/Medium/Low badge (color-coded) |
 | **ICP Reason** | 500px | Detailed explanation of ICP evaluation |
 | **Validation** | 120px | Correct/Incorrect/Unsure badge (color-coded) |
 | **Validation Reason** | 300px | Explanation of validation assessment |
 | **Profile URL** | 120px | Full clickable LinkedIn profile URL |
+| **Followers** | 100px | Number of followers (right-aligned, comma-separated) |
+| **Connections** | 100px | Number of connections (right-aligned, comma-separated) |
 
 **Key Features:**
 - **Company column**: Shows company name on first line, website URL on second line (if available)
@@ -313,8 +364,21 @@ The frontend dashboard displays processed leads in a structured table with the f
   - Clickable blue link (12px font size)
 - **Email column**: Displays email address extracted from LinkedIn profile data
   - Shows "Not Available" when profile has no email
-  - Positioned after Company, before Title for logical contact information grouping
+  - Positioned after Company, before Phone for logical contact information grouping
+- **Phone column**: Displays phone number extracted from profile data (`mobileNumber` field)
+  - Shows "N/A" when profile has no phone number
+- **Country column**: Displays country from profile (`addressCountryOnly` field)
+  - Shows "N/A" when country data is unavailable
+- **Job Location column**: Displays current job location from profile (`jobLocation` field)
+  - Shows "N/A" when location data is unavailable
+  - Examples: "Bengaluru, Karnataka, India", "San Francisco Bay Area"
 - **Profile URL column**: Displays full URL as clickable text (for easy bulk copying)
+- **Followers column**: Displays follower count from profile (`followers` field)
+  - Right-aligned with comma separators (e.g., "11,147")
+  - Shows "0" when follower data is unavailable
+- **Connections column**: Displays connection count from profile (`connections` field)
+  - Right-aligned with comma separators (e.g., "7,453")
+  - Shows "0" when connection data is unavailable
 - **Optimized widths**: ICP Reason (2.5x wider), Title (0.4x narrower), Validation Reason (1.5x wider) for better readability
 - **Color-coded badges**: Green (High/Correct), Yellow (Medium/Unsure), Red (Low/Incorrect)
 
